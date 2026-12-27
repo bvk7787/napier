@@ -204,7 +204,7 @@ def status(device, wide, as_json):
         f"{text} extracted, {index} indexed.")
     from napier.refresh import missed_refreshes
     if late := missed_refreshes():
-        say(f"[yellow]napier refresh: {late}. See {paths.home() / 'reports' / 'latest.md'}[/yellow]")
+        say(f"\nnapier refresh: {late}. See {paths.home() / 'reports' / 'latest.md'}")
     if files < n:
         say("Next: napier fetch --device ID (or --all), then napier ingest. --wide shows each source.")
     elif text < n or index < n:

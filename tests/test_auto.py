@@ -99,6 +99,59 @@ def test_refreshes_that_keep_skipping_say_since_when(tmp_path, monkeypatch):
     assert late() == ""
 
 
+def test_a_rerun_that_skips_keeps_the_days_good_run(clone, monkeypatch, tmp_path):
+    assert go(monkeypatch)[0].startswith("no changes upstream")
+    (clone / "sources.yaml").write_text("# mine\n")
+    assert go(monkeypatch)[0].startswith("skipped")
+    reports = tmp_path / "home" / "reports"
+    assert "skipped" in (reports / "latest.md").read_text()
+    assert auto.refresh.report_outcome(next(reports.glob("refresh-*.json"))).startswith("no changes")
+
+
+def test_a_pull_that_cannot_happen_skips_and_says_why(clone, monkeypatch, tmp_path):
+    import subprocess
+    run = lambda *a, cwd: subprocess.run(["git", "-c", "user.email=a@b.c", "-c", "user.name=t", *a],  # noqa: E731
+                                         cwd=cwd, check=True, capture_output=True)
+    run("clone", "-q", "--bare", str(clone), str(tmp_path / "up.git"), cwd=tmp_path)
+    run("clone", "-q", str(tmp_path / "up.git"), str(tmp_path / "other"), cwd=tmp_path)
+    (tmp_path / "other" / "new.md").write_text("theirs")
+    run("add", ".", cwd=tmp_path / "other")
+    run("commit", "-q", "-m", "new", cwd=tmp_path / "other")
+    run("push", "-q", cwd=tmp_path / "other")
+    run("remote", "add", "origin", str(tmp_path / "up.git"), cwd=clone)
+    run("fetch", "-q", cwd=clone)
+    run("branch", "-q", "-u", "origin/main", cwd=clone)
+    (clone / "new.md").write_text("mine")
+    monkeypatch.setattr(auto, "notify", lambda *a: None)
+    out = auto.run(push=True, log=lambda *_: None)["outcome"]
+    assert out.startswith("skipped: napier's main can't be updated") and "new.md" in out
+    assert (clone / "new.md").read_text() == "mine"
+
+
+def test_a_refresh_that_reached_nothing_failed(clone, monkeypatch):
+    bad = lambda i: auto.refresh.Check(i, "x", "", "error", "URLError: offline")  # noqa: E731
+    monkeypatch.setattr(auto.refresh, "check", lambda *a, **k: [bad("a"), bad("b")])
+    assert go(monkeypatch)[0] == "failed: none of the 2 sources could be fetched (URLError: offline)"
+    fine = auto.refresh.Check("c", "x", "", "same")
+    monkeypatch.setattr(auto.refresh, "check", lambda *a, **k: [bad("a"), fine])
+    assert go(monkeypatch)[0].startswith("no changes upstream")
+
+
+def test_a_notification_is_applescript_not_json():
+    assert auto._quoted('2 updated · "x"\nnext') == '"2 updated · \\"x\\" next"'
+
+
+def test_status_says_when_refreshes_keep_skipping(clone, tmp_path, monkeypatch):
+    from click.testing import CliRunner
+
+    from napier import cli
+    (tmp_path / "home" / "reports").mkdir(parents=True)
+    for day in ("2026-01-04", "2026-01-11"):
+        (tmp_path / "home" / "reports" / f"refresh-{day}.json").write_text('{"outcome": "skipped: x"}')
+    said = " ".join(CliRunner().invoke(cli.main, ["status"]).output.split())
+    assert "napier refresh: no refresh has worked (2 in a row skipped or failed). See" in said
+
+
 def test_the_notification_says_a_refresh_keeps_skipping(clone, monkeypatch, tmp_path):
     (tmp_path / "home" / "reports").mkdir(parents=True)
     (tmp_path / "home" / "reports" / "refresh-2026-01-04.json").write_text(

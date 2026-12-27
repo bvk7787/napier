@@ -12,8 +12,8 @@
 
 Keeps the Mac awake (not the display) while it runs. Reports land in ~/.napier/reports/.
 
-It never touches work in progress: a changed file in the checkout, or anything uncommitted in the
-overlay, skips the pass and the report names the files. Files git doesn't track are left alone,
+It never touches work in progress: a changed file in the checkout (the report names it), or anything
+uncommitted in the overlay, skips the pass. Files git doesn't track in the checkout are left alone,
 unless they sit where the pass commits (PUBLIC). Skips and failures in a row are counted
 (refresh.missed_refreshes), and the notification and `napier status` say so.
 """
@@ -67,9 +67,14 @@ def keep_awake() -> subprocess.Popen | None:
     return subprocess.Popen(["caffeinate", "-ims", "-w", str(os.getpid())])
 
 
+def _quoted(s: str) -> str:
+    """An AppleScript string. Its escapes aren't JSON's: a \\u00b7 stops the whole script."""
+    return json.dumps(" ".join(s.split()), ensure_ascii=False)
+
+
 def notify(title: str, msg: str) -> None:
     if platform.system() == "Darwin":
-        subprocess.run(["osascript", "-e", f"display notification {json.dumps(msg)} with title {json.dumps(title)}"],
+        subprocess.run(["osascript", "-e", "display notification " + _quoted(msg) + " with title " + _quoted(title)],
                        check=False)
 
 
@@ -78,6 +83,13 @@ def git(*args, check=True, cwd=None) -> str:
     if check and r.returncode:
         raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip()}")
     return r.stdout.strip()
+
+
+def pull(cwd=None) -> str:
+    """Bring main up to date. Returns why it couldn't be, or "": an old main would miss sources
+    and open pull requests from it."""
+    r = subprocess.run(["git", "pull", "--ff-only", "-q"], cwd=cwd or paths.REPO_ROOT, capture_output=True, text=True)
+    return "" if r.returncode == 0 else " ".join(r.stderr.split())[:300] or "git pull failed"
 
 
 def uncommitted() -> list[str]:
@@ -227,7 +239,16 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
 
     def finish(outcome: str) -> dict:
         rep["outcome"] = outcome
-        (reports / f"refresh-{today}.json").write_text(json.dumps(rep, indent=1, ensure_ascii=False))
+        # a rerun that skips or fails keeps the day's good run on record; latest.md always says what happened
+        day = reports / f"refresh-{today}.json"
+        if refresh.didnt_work(outcome) and day.exists() and not refresh.didnt_work(refresh.report_outcome(day)):
+            (reports / "latest.md").write_text(render(rep))
+            log(outcome)
+            notify("napier refresh", outcome)
+            if awake:
+                awake.terminate()
+            return rep
+        day.write_text(json.dumps(rep, indent=1, ensure_ascii=False))
         (reports / f"refresh-{today}.md").write_text(render(rep))
         (reports / "latest.md").write_text(render(rep))
         n = len(rep["review"])
@@ -244,14 +265,14 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
             return finish(f"skipped: napier has uncommitted changes ({_named(dirty)})")
         if git("branch", "--show-current") != "main":
             return finish("skipped: napier is not on main")
-        if push:                                   # --no-push touches no remote: no pull either
-            git("pull", "--ff-only", "-q", check=False)
+        if push and (why := pull()):               # --no-push touches no remote: no pull either
+            return finish(f"skipped: napier's main can't be updated: {why}")
         lrepo = local_repo()
         if lrepo:
             if git("status", "--porcelain", cwd=lrepo):
                 return finish("skipped: the local overlay has uncommitted changes")
-            if push:
-                git("pull", "--ff-only", "-q", check=False, cwd=lrepo)
+            if push and (why := pull(lrepo)):
+                return finish(f"skipped: the local overlay's main can't be updated: {why}")
 
         # 1. What changed upstream?
         srcs = load_sources()
@@ -260,6 +281,9 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
         for c in checks:
             if c.status in ("gone", "error"):
                 rep["review"].append(dict(kind=f"source-{c.status}", id=c.id, detail=c.detail))
+        fetched = [c for c in checks if c.status not in ("local", "snapshot")]
+        if fetched and all(c.status == "error" for c in fetched):
+            return finish(f"failed: none of the {len(fetched)} sources could be fetched ({fetched[0].detail})")
 
         # 1b. The rack from its rack source (a plug-in may fetch once): a change re-ingests notes/rack.md and gets committed.
         rack_changed = False
@@ -373,7 +397,7 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
         failed = overlay_tests(lrepo)
         if failed:
             rep["review"].append(dict(kind="push-blocked", id="local/tests", detail=failed))
-            return finish("public changes left uncommitted: the overlay's tests failed (see review)")
+            return finish("failed: public changes left uncommitted, the overlay's tests failed (see review)")
         pub = public_report(rep)
         pub_names = ", ".join(e["id"] for e in pub["updated"]) or "facts"
         branch = f"auto-refresh-{today}"
@@ -388,7 +412,8 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
         rep["pr"] = pr.stdout.strip() or pr.stderr.strip()  # type: ignore[attr-defined]
         if pr.returncode:  # type: ignore[attr-defined]
             git("checkout", "-q", "main")
-            return finish(f"updated {len(rep['updated'])} sources, branch {branch} pushed but no PR ({rep['pr'][:200]})")
+            return finish(f"failed: updated {len(rep['updated'])} sources, branch {branch} pushed but no PR "
+                          f"({rep['pr'][:200]})")
         model_text = bool(rep["reworded"])          # questions the local model wrote: a person reviews them
         if merge and passing and not model_text:
             # squash, queued until the required CI checks pass (the repository allows only squash merges)

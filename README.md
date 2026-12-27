@@ -332,8 +332,8 @@ request for the public changes, listing anything that needs a person to look at 
 local [Ollama](https://ollama.com) model to reword eval questions for sources that changed. Changes
 to your overlay are committed and pushed straight to the overlay's repo.
 
-A changed file in the clone, or anything uncommitted in the overlay, makes it skip and name the
-files; other untracked files in the clone are left alone. After two skips or failures in a row,
+A changed file in the clone makes it skip and name the file, and so does anything uncommitted in the
+overlay (without names). Other untracked files in the clone are left alone. After two skips or failures in a row,
 `napier status` says since when.
 
 It needs a clean clone on `main` (and a clean overlay), the `index` extra and pytest, plus the

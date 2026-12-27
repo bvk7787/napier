@@ -22,9 +22,14 @@ the CLI or the data formats).
 
 ### Changed
 
-- `napier refresh` names the files that made it skip, and no longer skips over untracked files it
-  wouldn't commit. After two skips or failures in a row, its notification, `napier status` and the
+- `napier refresh` names the changed files in the clone that made it skip, and no longer skips over
+  untracked files it wouldn't commit. It also says when `git pull` failed or no source could be
+  fetched, instead of reporting no changes. After two skips or failures in a row, its notification, `napier status` and the
   MCP `status` tool say how long it's been.
+
+### Fixed
+
+- `napier refresh`'s Mac notification never appeared when the report had items to review.
 
 ## [0.1.3] - 2026-10-14
 

@@ -80,8 +80,8 @@ def _known_device(device_id: str) -> str:
 @tool
 def status() -> dict:
     """Devices and sources in the store: id, device, kind, version, and whether each is ready
-    (file downloaded, text extracted for grep/read, indexed for search). `refresh` appears when the
-    scheduled update pass has stopped working, so sources may be out of date: tell the user."""
+    (file downloaded, text extracted for grep/read, indexed for search). `refresh` appears when
+    `napier refresh` has skipped or failed twice or more in a row, so sources may be old: tell the user."""
     from napier.refresh import missed_refreshes
     from napier.store import load_state
     state = load_state()
