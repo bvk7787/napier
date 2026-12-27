@@ -37,7 +37,10 @@ def test_set_fact_fields_touches_one_block(home):
     ("1.2 (2026-13-45)", "1.2 (2026-13-45)", "1.2"),
     ("1.2 (Nov 2, 2026)", "v1.2 1.2", None),
     ("1.2 (2026)", "firmware 1.2", None),
+    ("6.6.5 (2026-11-01)", "2026-12-13 - 6.6.5 - Fix crash 2026-11-01 - 6.6.4 - Fix", "6.6.5"),
+    ("1.75 (2026-06-18)", "1.76 June 18, 2026 1.75 April 1, 2026", "1.75"),
     ("Rev D", "Rev C", None),
+    ("rev 2021.08.04", "rev B, for the Reverb", None),
     ("v0.41, firmware 999", "v0.41 / Firmware 132", None),
     ("2.04-beta-9", "2.04-beta-3", None),
     ("2.04", "2.04-beta-3", None),
@@ -53,6 +56,33 @@ def test_a_version_that_went_back_is_noticed():
     assert auto.went_back("1.76 (2026-06-18)", "1.75 (2026-04-01)") and auto.went_back("v1.10", "V1.9")
     assert not auto.went_back("1.9", "1.10")
     assert not auto.went_back("firmware 131", "v0.41") and not auto.went_back("web, fetched 2026-11-14", "1.2")
+
+
+def test_a_version_that_went_back_after_an_unlabelled_update_holds_the_merge(clone, monkeypatch):
+    from types import SimpleNamespace as NS
+    c = auto.refresh.Check("a_notes", "a", "1.76 (2026-06-18) (changed upstream 2026-12-20)", "changed")
+    src = NS(id="a_notes", device="a", kind="changelog", path="", version=c.version)
+    monkeypatch.setattr(auto, "load_sources", lambda *a: [src])
+    monkeypatch.setattr(auto.refresh, "check", lambda *a, **k: [c])
+    monkeypatch.setattr(auto.refresh, "apply", lambda i: {})
+    monkeypatch.setattr(auto.refresh, "update_source_entry", lambda *a: None)
+    monkeypatch.setattr(auto.refresh, "recheck", lambda *a: [])
+    monkeypatch.setattr(auto, "ollama_ok", lambda: True)
+    monkeypatch.setattr(auto, "new_version_label", lambda *a: "1.75 (2026-04-01)")
+    store = pytest.importorskip("napier.store")
+    search = pytest.importorskip("napier.search")
+    from napier import evaluate, specs
+    monkeypatch.setattr(store, "Store", lambda: NS(ingest=lambda *a, **k: None))
+    monkeypatch.setattr(search, "Searcher", lambda **k: None)
+    monkeypatch.setattr(evaluate, "evaluate", lambda *a, **k: NS(hit=lambda n: 1.0, ranks={}))
+    monkeypatch.setattr(specs, "check", lambda *a: NS(problems=[]))
+    monkeypatch.setattr(auto.factsmod, "eval_cases", lambda *a: [])
+    real = auto.subprocess.run
+    monkeypatch.setattr(auto.subprocess, "run", lambda cmd, **k: NS(stdout="1 passed", stderr="", returncode=0)
+                        if "pytest" in cmd else real(cmd, **k))
+    monkeypatch.setattr(auto, "notify", lambda *a: None)
+    rep = auto.run(push=False, log=lambda *_: None)
+    assert [x["kind"] for x in rep["review"] if x["id"] == "a_notes"] == ["version-went-back"], rep
 
 
 def test_the_model_repeating_the_old_label_changes_nothing(monkeypatch):

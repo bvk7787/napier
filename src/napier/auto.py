@@ -168,7 +168,7 @@ def printed_label(label: str, head: str) -> str | None:
     text = " ".join(head.split())
     date = DATE_RE.search(label)
     bare = label[:date.start()].strip() if date else label
-    if "//" in bare or not re.search(r"\d|\brev", bare, re.I):
+    if "//" in bare or not re.search(r"\d|\brev(?:ision)?\.? ?[a-z]\b", bare, re.I):
         return None
     at = [m.span() for m in re.finditer(rf"(?<![\w.]){re.escape(bare)}(?![\w-]|\.\d)", text, re.I)]
     if not at:
@@ -176,8 +176,13 @@ def printed_label(label: str, head: str) -> str | None:
     if date and 1 <= int(date[2]) <= 12:
         y, mon, d = date[1], MONTHS[int(date[2]) - 1] + r"[a-z]*\.?", rf"0?{int(date[3])}(?:st|nd|rd|th)?"
         when = rf"(?:{y}[-./]{date[2]}[-./]{date[3]}|{mon} {d},? {y}|{d} {mon},? {y})"
+        dated = rf"(?:20\d\d[-./]\d\d[-./]\d\d|(?:{'|'.join(MONTHS)})[a-z]*\.? \d\d?(?:st|nd|rd|th)?,? 20\d\d" \
+                rf"|\d\d?(?:st|nd|rd|th)? (?:{'|'.join(MONTHS)})[a-z]*\.?,? 20\d\d)"
         for a, b in at:                       # nothing numbered between them, or it's another entry's date
-            if re.match(rf"\D{{0,60}}?\b{when}\b", text[b:], re.I) or re.search(rf"\b{when}[\s,:(-]*$", text[:a], re.I):
+            after = re.match(rf"\D{{0,60}}?\b({dated})\b", text[b:], re.I)
+            before = re.search(rf"\b({dated})[\s,:(-]*$", text[:a], re.I)
+            beside = after or before
+            if beside and not (after and before) and re.fullmatch(when, beside[1], re.I):     # one date, no doubt
                 return label
     return bare
 
@@ -367,7 +372,7 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
             base = re.sub(r"\s*\(changed upstream [\d-]+\)$", "", e["old_version"])
             e["new_version"] = v or f"{base} (changed upstream {today})"
             refresh.update_source_entry(e["id"], {"version": e["new_version"]})
-            if v and went_back(e["old_version"], v):          # a page that lists the oldest first?
+            if v and went_back(base, v):          # a page that lists the oldest first?
                 rep["review"].append(dict(kind="version-went-back", id=e["id"],
                                           detail=f"{e['old_version']} -> {v}: check the label"))
             if e.get("offset_note"):
