@@ -157,41 +157,37 @@ def set_fact_fields(fid: str, **fields) -> None:
 VERSION_RE = re.compile(r"^[\w .,:()/+-]{1,60}$")
 
 
-DATE_RE = re.compile(r"\s*\(?\b(20\d\d)[.-](\d\d)(?:[.-](\d\d))?\)?")
+DATE_RE = re.compile(r"\s*\(?\b(20\d\d)[.-](\d\d)[.-](\d\d)\)?$")
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
 
 
-def _date_forms(y: str, m: str, d: str | None) -> str:
-    """A pattern for a date the ways documents print it: 2026-11-02, 11/2/26, November 2, 2026, 2 Nov 2026."""
-    mon, mm = MONTHS[int(m) - 1] + r"[a-z]*\.?", f"0?{int(m)}"
-    if not d:
-        return rf"{y}[-./]{m}\b|\b{mon},? {y}|\b{mm}/{y}"
-    dd = f"0?{int(d)}"
-    return (rf"{y}[-./]{mm}[-./]{dd}\b|\b{mm}/{dd}/(?:20)?{y[2:]}\b|\b{dd}[./]{mm}[./](?:20)?{y[2:]}\b"
-            rf"|\b{mon} {dd}(?:st|nd|rd|th)?,? {y}|\b{dd}(?:st|nd|rd|th)? {mon},? {y}")
-
-
-def printed_label(v: str, head: str) -> str | None:
-    """The model's label with only what the document prints: None when its version number isn't
-    there, and no date unless that date stands within 100 characters of the number."""
+def printed_label(label: str, head: str) -> str | None:
+    """The model's version label if the document prints it word for word, else None. A date at its
+    end (2026-11-02) stays only when that date is printed right beside it, in any form but 11/2/26, which
+    could be two dates; without it the label stands alone."""
     text = " ".join(head.split())
-    date = DATE_RE.search(v)
-    bare = (v[:date.start()] + v[date.end():]).strip(" ,()") if date else v
-    nums = re.findall(r"\d+(?:\.\d+)*", bare)
-    at = [m.span() for n in nums[:1] for m in re.finditer(rf"(?<![\d.]){re.escape(n)}(?![\d]|\.\d)", text)]
-    if nums and not at:
+    date = DATE_RE.search(label)
+    bare = label[:date.start()].strip() if date else label
+    if "//" in bare or not re.search(r"\d|\brev", bare, re.I):
+        return None
+    at = [m.span() for m in re.finditer(rf"(?<![\w.]){re.escape(bare)}(?![\w-]|\.\d)", text, re.I)]
+    if not at:
         return None
     if date and 1 <= int(date[2]) <= 12:
-        when = re.compile(_date_forms(*date.groups()), re.I)
-        if any(when.search(text[max(0, a - 100):b + 100]) for a, b in at) or not nums and when.search(text):
-            return v
-    return bare or None if date else v
+        y, mon, d = date[1], MONTHS[int(date[2]) - 1] + r"[a-z]*\.?", rf"0?{int(date[3])}(?:st|nd|rd|th)?"
+        when = rf"(?:{y}[-./]{date[2]}[-./]{date[3]}|{mon} {d},? {y}|{d} {mon},? {y})"
+        for a, b in at:                       # nothing numbered between them, or it's another entry's date
+            if re.match(rf"\D{{0,60}}?\b{when}\b", text[b:], re.I) or re.search(rf"\b{when}[\s,:(-]*$", text[:a], re.I):
+                return label
+    return bare
 
 
-def version_numbers(label: str) -> tuple[int, ...]:
-    """(1, 76) from "1.76 (2026-06-18)"; () when the label has no number but its date."""
-    m = re.search(r"\d+(?:\.\d+)*", DATE_RE.sub("", label))
-    return tuple(int(x) for x in m[0].split(".")) if m else ()
+def went_back(old: str, new: str) -> bool:
+    """Whether a label of the same wording holds a lower number: "1.76 (2026-06-18)" to "1.75"."""
+    parts = [re.fullmatch(r"(\D*)(\d+(?:\.\d+)*)(\D*)", DATE_RE.sub("", x)) for x in (old, new)]
+    if not (parts[0] and parts[1]) or [parts[0][i].lower() for i in (1, 3)] != [parts[1][i].lower() for i in (1, 3)]:
+        return False
+    return [int(n) for n in parts[1][2].split(".")] < [int(n) for n in parts[0][2].split(".")]
 
 
 def new_version_label(sid: str, old: str) -> str | None:
@@ -203,8 +199,8 @@ def new_version_label(sid: str, old: str) -> str | None:
         v = chat_json(VERSION_SYSTEM, [{"role": "user", "content": f"Previous label: {old}\n\n{head}"}]).get("version")
     except Exception:  # noqa: BLE001
         return None
-    if not v or not isinstance(v, str) or not VERSION_RE.match(v.strip()):
-        return None              # anything that isn't a plain version label (URLs, sentences, markup) is dropped
+    if not v or not isinstance(v, str) or v.strip() == old or not VERSION_RE.match(v.strip()):
+        return None              # anything that isn't a plain version label (sentences, markup) is dropped
     v = printed_label(v.strip(), head)
     return None if v == old else v
 
@@ -309,7 +305,8 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
         if lrepo:
             if git("status", "--porcelain", cwd=lrepo):
                 return finish("skipped: the local overlay has uncommitted changes")
-            if push and (why := pull(lrepo)):
+            has_upstream = git("rev-parse", "--abbrev-ref", "@{upstream}", check=False, cwd=lrepo)
+            if push and has_upstream and (why := pull(lrepo)):
                 return finish(f"skipped: the local overlay's main can't be updated: {why}")
 
         # 1. What changed upstream?
@@ -370,8 +367,7 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
             base = re.sub(r"\s*\(changed upstream [\d-]+\)$", "", e["old_version"])
             e["new_version"] = v or f"{base} (changed upstream {today})"
             refresh.update_source_entry(e["id"], {"version": e["new_version"]})
-            was, now = version_numbers(e["old_version"]), version_numbers(v or "")
-            if was and now and now < was:          # a page that lists the oldest first, or a maker who renumbered
+            if v and went_back(e["old_version"], v):          # a page that lists the oldest first?
                 rep["review"].append(dict(kind="version-went-back", id=e["id"],
                                           detail=f"{e['old_version']} -> {v}: check the label"))
             if e.get("offset_note"):
@@ -457,7 +453,8 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
             return finish(f"failed: updated {len(rep['updated'])} sources, branch {branch} pushed but no PR "
                           f"({rep['pr'][:200]})")
         model_text = bool(rep["reworded"])          # questions the local model wrote: a person reviews them
-        if merge and passing and not model_text:
+        doubtful = any(x["kind"] == "version-went-back" for x in rep["review"])
+        if merge and passing and not model_text and not doubtful:
             # squash, queued until the required CI checks pass (the repository allows only squash merges)
             m = subprocess.run(["gh", "pr", "merge", branch, "--squash", "--auto", "--delete-branch"],
                                cwd=paths.REPO_ROOT, capture_output=True, text=True)
@@ -470,7 +467,8 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
                           f"(hit@3 {rep['eval']['hit3']:.0%})")
         git("checkout", "-q", "main")
         why = ("eval or tests below the gate" if not passing else
-               "questions reworded by the local model need review" if model_text else "left for review")
+               "questions reworded by the local model need review" if model_text else
+               "a version went backwards" if doubtful else "left for review")
         return finish(f"updated {len(rep['updated'])} sources, PR open ({why})")
     except Exception as e:  # noqa: BLE001  always leave a report, and leave the checkout on main
         if git("branch", "--show-current", check=False) not in ("main", ""):

@@ -28,21 +28,49 @@ def test_set_fact_fields_touches_one_block(home):
 @pytest.mark.parametrize("label, head, want", [
     ("1.3.1 (2026-11-02)", "## 1.3.1 (2026-11-02) Improvements", "1.3.1 (2026-11-02)"),
     ("firmware 132 (2026.10.30)", "Version 0.41 / Firmware 132\nOctober 30, 2026", "firmware 132 (2026.10.30)"),
-    ("v1.3.0 (2026.12.07)", "v1.3.0 · 12/7/26 Presets", "v1.3.0 (2026.12.07)"),
-    ("firmware 4.3.5 (2026.11.02)", "APPENDIX D: FIRMWARE VERSION 4.3.5", "firmware 4.3.5"),     # an invented date
-    ("firmware V1.01 (2026.01)", "Box firmware V1.01 " + "x " * 200 + "Other box V1.3 JAN 2026", "firmware V1.01"),
-    ("firmware 2.0", "FIRMWARE VERSION 4.3.5", None),
-    ("1.7", "firmware 1.75", None),
+    ("Version 6.6.5 (2026-12-13)", "2026-12-13 - Version 6.6.5\n- Fix", "Version 6.6.5 (2026-12-13)"),
     ("Rev C (2026-01-10)", "Rev C, 10 Jan 2026", "Rev C (2026-01-10)"),
+    ("Version 4.3.5 (2026.11.02)", "APPENDIX D: FIRMWARE VERSION 4.3.5", "Version 4.3.5"),    # an invented date
+    ("1.76 (2026-04-01)", "1.76 (2026-06-18) Fixes. 1.75 (2026-04-01)", "1.76"),              # another entry's
+    ("1.75 (2026-06-18)", "1.76 (2026-06-18) Fixes. 1.75 (2026-04-01)", "1.75"),
+    ("v1.3.0 (2026.12.07)", "v1.3.0 · 12/7/26 Presets", "v1.3.0"),                            # December or July?
+    ("1.2 (2026-13-45)", "1.2 (2026-13-45)", "1.2"),
+    ("1.2 (Nov 2, 2026)", "v1.2 1.2", None),
+    ("1.2 (2026)", "firmware 1.2", None),
+    ("Rev D", "Rev C", None),
+    ("v0.41, firmware 999", "v0.41 / Firmware 132", None),
+    ("2.04-beta-9", "2.04-beta-3", None),
+    ("2.04", "2.04-beta-3", None),
+    ("1.7", "firmware 1.75", None),
+    ("latest stable", "latest stable", None),
+    ("see https://x.test/1", "see https://x.test/1", None),
 ])
 def test_a_version_label_holds_only_what_the_document_prints(label, head, want):
     assert auto.printed_label(label, head) == want
 
 
-def test_version_numbers_leave_the_date_out():
-    assert auto.version_numbers("1.76 (2026-06-18)") == (1, 76) > auto.version_numbers("1.75 (2026-04-01)")
-    assert auto.version_numbers("latest (changed upstream 2026-12-26)") == ()
-    assert auto.version_numbers("web, fetched 2026-11-14") == ()
+def test_a_version_that_went_back_is_noticed():
+    assert auto.went_back("1.76 (2026-06-18)", "1.75 (2026-04-01)") and auto.went_back("v1.10", "V1.9")
+    assert not auto.went_back("1.9", "1.10")
+    assert not auto.went_back("firmware 131", "v0.41") and not auto.went_back("web, fetched 2026-11-14", "1.2")
+
+
+def test_the_model_repeating_the_old_label_changes_nothing(monkeypatch):
+    monkeypatch.setattr(auto, "load_units", lambda sid: [dict(md="Box OS 1.17")])
+    for said, want in (("OS 1.17 (2026-09-30)", None), ("OS 1.17", "OS 1.17"), ("OS 1.18", None)):
+        monkeypatch.setattr(auto, "chat_json", lambda *a, said=said: {"version": said})
+        assert auto.new_version_label("box", "OS 1.17 (2026-09-30)") == want
+
+
+def test_an_overlay_without_a_remote_is_no_reason_to_skip(clone, monkeypatch, tmp_path):
+    import subprocess
+    mine = tmp_path / "mine"
+    mine.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=mine, check=True)
+    monkeypatch.setenv("NAPIER_LOCAL", str(mine))
+    monkeypatch.setattr(auto, "notify", lambda *a: None)
+    monkeypatch.setattr(auto, "pull", lambda cwd=None: "no upstream" if cwd else "")
+    assert not auto.run(push=True, log=lambda *_: None)["outcome"].startswith("skipped")
 
 
 def test_render_lists_review_items():
