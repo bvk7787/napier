@@ -39,7 +39,7 @@
   title: M8 firmware changelog
   version: Version 6.6.3 E
   url: https://raw.githubusercontent.com/Dirtywave/M8Firmware/main/changelog.txt
-  fetched: '2026-10-11'
+  fetched: '2026-11-07'
   heading: ^\d{4}-\d{2}-\d{2} - Version
 
 - id: m8_tracker_tips
@@ -101,6 +101,7 @@
   title: OXI ONE MKII firmware release notes
   version: latest
   url: https://github.com/OXI-Instruments/OXI-One-MkII-Releases/releases
+  fetched: '2026-11-07'
 
 - id: ssf_ultra_kick_manual
   device: ssf_ultra_kick
@@ -913,7 +914,7 @@
   title: Digitakt II OS Release Notes
   version: OS 1.17 (2026-10-01)
   url: https://www.elektron.se/release-notes/digitakt-ii-os-release-notes
-  fetched: '2026-10-04'
+  fetched: '2026-11-07'
   stop_at:
     regex: ^## Withdraw from purchase
 
@@ -1069,7 +1070,7 @@
   title: Pam's Pro Workout Release Notes
   version: '131'
   url: https://assets.busycircuits.com/firmware/alm034/release-notes.txt
-  fetched: '2026-10-04'
+  fetched: '2026-11-07'
   heading: ^\*\* alm034-ppw-\d+\.fw\s*$
 
 - id: strymon_magneto_firmware_notes
@@ -1346,7 +1347,7 @@
   title: CoreOS release notes
   version: latest
   url: https://squarp.net/core/firmware/
-  fetched: '2026-10-06'
+  fetched: '2026-11-07'
 
 - id: joranalogue_step_8_manual
   device: joranalogue_step_8
