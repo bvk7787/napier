@@ -202,6 +202,9 @@ def status(device, wide, as_json):
     plural = lambda k, word: f"{k} {word}{'' if k == 1 else 's'}"  # noqa: E731
     say(f"{plural(n, 'source')} for {plural(len(by_dev), 'device')} in {paths.home()}: {files} downloaded, "
         f"{text} extracted, {index} indexed.")
+    from napier.refresh import missed_refreshes
+    if late := missed_refreshes():
+        say(f"\nnapier refresh: {late}. See {paths.home() / 'reports' / 'latest.md'}")
     if files < n:
         say("Next: napier fetch --device ID (or --all), then napier ingest. --wide shows each source.")
     elif text < n or index < n:

@@ -11,6 +11,11 @@
    tests pass; the review list rides along in the PR and the report.
 
 Keeps the Mac awake (not the display) while it runs. Reports land in ~/.napier/reports/.
+
+It never touches work in progress: a changed file in the checkout (the report names it), or anything
+uncommitted in the overlay, skips the pass. Files git doesn't track in the checkout are left alone,
+unless they sit where the pass commits (PUBLIC). Skips and failures in a row are counted
+(refresh.missed_refreshes), and the notification and `napier status` say so.
 """
 from __future__ import annotations
 
@@ -37,6 +42,7 @@ OLLAMA = os.environ.get("NAPIER_OLLAMA", "http://localhost:11434")
 MODEL = os.environ.get("NAPIER_LOCAL_MODEL", "qwen3.5:9b")
 TRIES = 3
 RACK_NOTE = "notes/rack.md"        # the generated rack note source (see napier.rack)
+PUBLIC = ("sources.yaml", "facts", "specs")     # what a pass may change and commit in the checkout
 
 REWORD_SYSTEM = (
     "You write the question a musician would type into a search box over hardware manuals. "
@@ -61,9 +67,14 @@ def keep_awake() -> subprocess.Popen | None:
     return subprocess.Popen(["caffeinate", "-ims", "-w", str(os.getpid())])
 
 
+def _quoted(s: str) -> str:
+    """An AppleScript string. Its escapes aren't JSON's: a \\u00b7 stops the whole script."""
+    return json.dumps(" ".join(s.split()), ensure_ascii=False)
+
+
 def notify(title: str, msg: str) -> None:
     if platform.system() == "Darwin":
-        subprocess.run(["osascript", "-e", f"display notification {json.dumps(msg)} with title {json.dumps(title)}"],
+        subprocess.run(["osascript", "-e", "display notification " + _quoted(msg) + " with title " + _quoted(title)],
                        check=False)
 
 
@@ -72,6 +83,25 @@ def git(*args, check=True, cwd=None) -> str:
     if check and r.returncode:
         raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip()}")
     return r.stdout.strip()
+
+
+def pull(cwd=None) -> str:
+    """Bring main up to date. Returns why it couldn't be, or "": an old main would miss sources
+    and open pull requests from it."""
+    r = subprocess.run(["git", "pull", "--ff-only", "-q"], cwd=cwd or paths.REPO_ROOT, capture_output=True, text=True)
+    return "" if r.returncode == 0 else " ".join(r.stderr.split())[:300] or "git pull failed"
+
+
+def uncommitted() -> list[str]:
+    """The checkout's changed files, plus files git doesn't track where the pass commits (PUBLIC).
+    Any other untracked file can't end up in its commit, so it's no reason to skip."""
+    out = git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=no").split("\0")
+    new = git("ls-files", "-z", "--others", "--exclude-standard", "--", *PUBLIC).split("\0")
+    return [x.strip().split(" ", 1)[1].strip() for x in out if x.strip()] + [x for x in new if x]
+
+
+def _named(files: list[str]) -> str:
+    return ", ".join(files[:3]) + (f" and {len(files) - 3} more" if len(files) > 3 else "")
 
 
 def local_repo():
@@ -127,6 +157,44 @@ def set_fact_fields(fid: str, **fields) -> None:
 VERSION_RE = re.compile(r"^[\w .,:()/+-]{1,60}$")
 
 
+DATE_RE = re.compile(r"\s*\(?\b(20\d\d)[.-](\d\d)[.-](\d\d)\)?$")
+MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+
+
+def printed_label(label: str, head: str) -> str | None:
+    """The model's version label if the document prints it word for word, else None. A date at its
+    end (2026-11-02) stays only when that date is printed right beside it, in any form but 11/2/26, which
+    could be two dates; without it the label stands alone."""
+    text = " ".join(head.split())
+    date = DATE_RE.search(label)
+    bare = label[:date.start()].strip() if date else label
+    if "//" in bare or not re.search(r"\d|\brev(?:ision)?\.? ?[a-z]\b", bare, re.I):
+        return None
+    at = [m.span() for m in re.finditer(rf"(?<![\w.]){re.escape(bare)}(?![\w-]|\.\d)", text, re.I)]
+    if not at:
+        return None
+    if date and 1 <= int(date[2]) <= 12:
+        y, mon, d = date[1], MONTHS[int(date[2]) - 1] + r"[a-z]*\.?", rf"0?{int(date[3])}(?:st|nd|rd|th)?"
+        when = rf"(?:{y}[-./]{date[2]}[-./]{date[3]}|{mon} {d},? {y}|{d} {mon},? {y})"
+        dated = rf"(?:20\d\d[-./]\d\d[-./]\d\d|(?:{'|'.join(MONTHS)})[a-z]*\.? \d\d?(?:st|nd|rd|th)?,? 20\d\d" \
+                rf"|\d\d?(?:st|nd|rd|th)? (?:{'|'.join(MONTHS)})[a-z]*\.?,? 20\d\d)"
+        for a, b in at:                       # nothing numbered between them, or it's another entry's date
+            after = re.match(rf"\D{{0,60}}?\b({dated})\b", text[b:], re.I)
+            before = re.search(rf"\b({dated})[\s,:(-]*$", text[:a], re.I)
+            beside = after or before
+            if beside and not (after and before) and re.fullmatch(when, beside[1], re.I):     # one date, no doubt
+                return label
+    return bare
+
+
+def went_back(old: str, new: str) -> bool:
+    """Whether a label of the same wording holds a lower number: "1.76 (2026-06-18)" to "1.75"."""
+    parts = [re.fullmatch(r"(\D*)(\d+(?:\.\d+)*)(\D*)", DATE_RE.sub("", x)) for x in (old, new)]
+    if not (parts[0] and parts[1]) or [parts[0][i].lower() for i in (1, 3)] != [parts[1][i].lower() for i in (1, 3)]:
+        return False
+    return [int(n) for n in parts[1][2].split(".")] < [int(n) for n in parts[0][2].split(".")]
+
+
 def new_version_label(sid: str, old: str) -> str | None:
     units = load_units(sid)[:2]
     head = "\n".join((u.get("md") or u.get("raw") or "") for u in units)[:3000]
@@ -137,8 +205,9 @@ def new_version_label(sid: str, old: str) -> str | None:
     except Exception:  # noqa: BLE001
         return None
     if not v or not isinstance(v, str) or v.strip() == old or not VERSION_RE.match(v.strip()):
-        return None              # anything that isn't a plain version label (URLs, sentences, markup) is dropped
-    return v.strip()
+        return None              # anything that isn't a plain version label (sentences, markup) is dropped
+    v = printed_label(v.strip(), head)
+    return None if v == old else v
 
 
 def passage_for(fact: dict) -> str:
@@ -209,11 +278,21 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
 
     def finish(outcome: str) -> dict:
         rep["outcome"] = outcome
-        (reports / f"refresh-{today}.json").write_text(json.dumps(rep, indent=1, ensure_ascii=False))
+        # a rerun that skips or fails keeps the day's good run on record; latest.md always says what happened
+        day = reports / f"refresh-{today}.json"
+        if refresh.didnt_work(outcome) and day.exists() and not refresh.didnt_work(refresh.report_outcome(day)):
+            (reports / "latest.md").write_text(render(rep))
+            log(outcome)
+            notify("napier refresh", outcome)
+            if awake:
+                awake.terminate()
+            return rep
+        day.write_text(json.dumps(rep, indent=1, ensure_ascii=False))
         (reports / f"refresh-{today}.md").write_text(render(rep))
         (reports / "latest.md").write_text(render(rep))
         n = len(rep["review"])
-        notify("napier refresh", outcome + (f" · {n} for review" if n else ""))
+        late = refresh.missed_refreshes()
+        notify("napier refresh", (f"{late}: " if late else "") + outcome + (f" · {n} for review" if n else ""))
         log(outcome)
         if awake:
             awake.terminate()
@@ -221,18 +300,19 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
 
     try:
         # 0. Don't touch work in progress.
-        if git("status", "--porcelain"):
-            return finish("skipped: napier has uncommitted changes")
+        if dirty := uncommitted():
+            return finish(f"skipped: napier has uncommitted changes ({_named(dirty)})")
         if git("branch", "--show-current") != "main":
             return finish("skipped: napier is not on main")
-        if push:                                   # --no-push touches no remote: no pull either
-            git("pull", "--ff-only", "-q", check=False)
+        if push and (why := pull()):               # --no-push touches no remote: no pull either
+            return finish(f"skipped: napier's main can't be updated: {why}")
         lrepo = local_repo()
         if lrepo:
             if git("status", "--porcelain", cwd=lrepo):
                 return finish("skipped: the local overlay has uncommitted changes")
-            if push:
-                git("pull", "--ff-only", "-q", check=False, cwd=lrepo)
+            has_upstream = git("rev-parse", "--abbrev-ref", "@{upstream}", check=False, cwd=lrepo)
+            if push and has_upstream and (why := pull(lrepo)):
+                return finish(f"skipped: the local overlay's main can't be updated: {why}")
 
         # 1. What changed upstream?
         srcs = load_sources()
@@ -241,6 +321,9 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
         for c in checks:
             if c.status in ("gone", "error"):
                 rep["review"].append(dict(kind=f"source-{c.status}", id=c.id, detail=c.detail))
+        fetched = [c for c in checks if c.status not in ("local", "snapshot")]
+        if fetched and all(c.status == "error" for c in fetched):
+            return finish(f"failed: none of the {len(fetched)} sources could be fetched ({fetched[0].detail})")
 
         # 1b. The rack from its rack source (a plug-in may fetch once): a change re-ingests notes/rack.md and gets committed.
         rack_changed = False
@@ -289,6 +372,9 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
             base = re.sub(r"\s*\(changed upstream [\d-]+\)$", "", e["old_version"])
             e["new_version"] = v or f"{base} (changed upstream {today})"
             refresh.update_source_entry(e["id"], {"version": e["new_version"]})
+            if v and went_back(base, v):          # a page that lists the oldest first?
+                rep["review"].append(dict(kind="version-went-back", id=e["id"],
+                                          detail=f"{e['old_version']} -> {v}: check the label"))
             if e.get("offset_note"):
                 rep["review"].append(dict(kind="page-offset", id=e["id"], detail=e["offset_note"]))
         changed_ids = {c.id for c in changed} | rack_ids
@@ -349,17 +435,17 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
             git("commit", "-q", "-m", f"Auto refresh {today}: {names}", cwd=lrepo)
             git("push", "-q", cwd=lrepo, check=False)
             rep["local_commit"] = git("rev-parse", "--short", "HEAD", cwd=lrepo)
-        if not git("status", "--porcelain"):
+        if not uncommitted():
             return finish(f"updated the private overlay only ({names})")
         failed = overlay_tests(lrepo)
         if failed:
             rep["review"].append(dict(kind="push-blocked", id="local/tests", detail=failed))
-            return finish("public changes left uncommitted: the overlay's tests failed (see review)")
+            return finish("failed: public changes left uncommitted, the overlay's tests failed (see review)")
         pub = public_report(rep)
         pub_names = ", ".join(e["id"] for e in pub["updated"]) or "facts"
         branch = f"auto-refresh-{today}"
         git("checkout", "-q", "-B", branch)        # -B: a second run the same day reuses the name
-        git("add", *[d for d in ("sources.yaml", "facts", "specs") if (paths.REPO_ROOT / d).exists()])
+        git("add", *[d for d in PUBLIC if (paths.REPO_ROOT / d).exists()])
         git("commit", "-q", "-m", f"Auto refresh {today}: {pub_names}\n\n{render(pub, short=True)}")
         git("push", "-q", "-u", "origin", branch)
         body = render(pub)
@@ -369,9 +455,11 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
         rep["pr"] = pr.stdout.strip() or pr.stderr.strip()  # type: ignore[attr-defined]
         if pr.returncode:  # type: ignore[attr-defined]
             git("checkout", "-q", "main")
-            return finish(f"updated {len(rep['updated'])} sources, branch {branch} pushed but no PR ({rep['pr'][:200]})")
+            return finish(f"failed: updated {len(rep['updated'])} sources, branch {branch} pushed but no PR "
+                          f"({rep['pr'][:200]})")
         model_text = bool(rep["reworded"])          # questions the local model wrote: a person reviews them
-        if merge and passing and not model_text:
+        doubtful = any(x["kind"] == "version-went-back" for x in rep["review"])
+        if merge and passing and not model_text and not doubtful:
             # squash, queued until the required CI checks pass (the repository allows only squash merges)
             m = subprocess.run(["gh", "pr", "merge", branch, "--squash", "--auto", "--delete-branch"],
                                cwd=paths.REPO_ROOT, capture_output=True, text=True)
@@ -384,7 +472,8 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
                           f"(hit@3 {rep['eval']['hit3']:.0%})")
         git("checkout", "-q", "main")
         why = ("eval or tests below the gate" if not passing else
-               "questions reworded by the local model need review" if model_text else "left for review")
+               "questions reworded by the local model need review" if model_text else
+               "a version went backwards" if doubtful else "left for review")
         return finish(f"updated {len(rep['updated'])} sources, PR open ({why})")
     except Exception as e:  # noqa: BLE001  always leave a report, and leave the checkout on main
         if git("branch", "--show-current", check=False) not in ("main", ""):

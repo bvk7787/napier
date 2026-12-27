@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import json
 import re
 import time
 import urllib.error
@@ -32,6 +33,37 @@ def pending_file(src: Source) -> Path:
     paths.check_name("source id", src.id)
     base = paths.home() / "pending"
     return paths.inside(base, base / f"{src.id}.{EXT[src.format]}")
+
+
+def didnt_work(outcome: str) -> bool:
+    """Whether a refresh with this outcome left the sources as old as they were."""
+    return outcome.startswith(("skipped", "failed"))
+
+
+def report_outcome(p: Path) -> str:
+    """The outcome in a refresh report, or "" when it can't be read."""
+    try:
+        return str(json.loads(p.read_text())["outcome"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+
+def missed_refreshes() -> str:
+    """Such as "no refresh has worked since 2026-10-11 (10 in a row skipped or failed)" once it
+    hasn't on two or more days in a row, from the reports `napier refresh` leaves; "" otherwise, or if it
+    never ran here. A schedule that stopped starting it leaves no report, so it isn't seen."""
+    missed, good = 0, ""
+    for p in sorted((paths.home() / "reports").glob("refresh-*.json"), reverse=True):
+        outcome = report_outcome(p)
+        if not outcome:
+            continue
+        if not didnt_work(outcome):
+            good = p.stem.removeprefix("refresh-")
+            break
+        missed += 1
+    if missed < 2:
+        return ""
+    return f"no refresh has worked{f' since {good}' if good else ''} ({missed} in a row skipped or failed)"
 
 
 # ---------------------------------------------------------------- check

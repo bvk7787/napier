@@ -20,6 +20,20 @@ the CLI or the data formats).
   asks for Testing, Risk and How to revert, and a Claude Code hook runs `ruff check --fix` on each
   Python file Claude edits.
 
+### Changed
+
+- `napier refresh` names the changed files in the clone that made it skip, and no longer skips over
+  untracked files it wouldn't commit. It also says when `git pull` failed or no source could be
+  fetched, instead of reporting no changes. After two skips or failures in a row, its notification, `napier status` and the
+  MCP `status` tool say how long it's been.
+
+### Fixed
+
+- `napier refresh` keeps a version label from the local model only when the document prints it word for
+  word, and a date only when it's printed beside it. A version that went backwards stops the merge. The model had copied a date
+  from its own instructions.
+- `napier refresh`'s Mac notification never appeared when the report had items to review.
+
 ## [0.1.3] - 2026-10-14
 
 ### Added
