@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import json
 import re
 import time
 import urllib.error
@@ -32,6 +33,25 @@ def pending_file(src: Source) -> Path:
     paths.check_name("source id", src.id)
     base = paths.home() / "pending"
     return paths.inside(base, base / f"{src.id}.{EXT[src.format]}")
+
+
+def missed_refreshes() -> str:
+    """Such as "no refresh has worked since 2026-10-11 (10 in a row skipped or failed)" once two or more in a row
+    didn't, from the reports `napier refresh` leaves; "" otherwise, or if it never ran here."""
+    missed, good = 0, ""
+    for p in sorted((paths.home() / "reports").glob("refresh-*.json"), reverse=True):
+        try:
+            rep = json.loads(p.read_text())
+            outcome, day = str(rep["outcome"]), str(rep["date"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if not outcome.startswith(("skipped", "failed")):
+            good = day
+            break
+        missed += 1
+    if missed < 2:
+        return ""
+    return f"no refresh has worked{f' since {good}' if good else ''} ({missed} in a row skipped or failed)"
 
 
 # ---------------------------------------------------------------- check

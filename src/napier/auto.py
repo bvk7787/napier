@@ -11,6 +11,11 @@
    tests pass; the review list rides along in the PR and the report.
 
 Keeps the Mac awake (not the display) while it runs. Reports land in ~/.napier/reports/.
+
+It never touches work in progress: a changed file in the checkout, or anything uncommitted in the
+overlay, skips the pass and the report names the files. Files git doesn't track are left alone,
+unless they sit where the pass commits (PUBLIC). Skips and failures in a row are counted
+(refresh.missed_refreshes), and the notification and `napier status` say so.
 """
 from __future__ import annotations
 
@@ -37,6 +42,7 @@ OLLAMA = os.environ.get("NAPIER_OLLAMA", "http://localhost:11434")
 MODEL = os.environ.get("NAPIER_LOCAL_MODEL", "qwen3.5:9b")
 TRIES = 3
 RACK_NOTE = "notes/rack.md"        # the generated rack note source (see napier.rack)
+PUBLIC = ("sources.yaml", "facts", "specs")     # what a pass may change and commit in the checkout
 
 REWORD_SYSTEM = (
     "You write the question a musician would type into a search box over hardware manuals. "
@@ -72,6 +78,18 @@ def git(*args, check=True, cwd=None) -> str:
     if check and r.returncode:
         raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip()}")
     return r.stdout.strip()
+
+
+def uncommitted() -> list[str]:
+    """The checkout's changed files, plus files git doesn't track where the pass commits (PUBLIC).
+    Any other untracked file can't end up in its commit, so it's no reason to skip."""
+    out = git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=no").split("\0")
+    new = git("ls-files", "-z", "--others", "--exclude-standard", "--", *PUBLIC).split("\0")
+    return [x.strip().split(" ", 1)[1].strip() for x in out if x.strip()] + [x for x in new if x]
+
+
+def _named(files: list[str]) -> str:
+    return ", ".join(files[:3]) + (f" and {len(files) - 3} more" if len(files) > 3 else "")
 
 
 def local_repo():
@@ -213,7 +231,8 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
         (reports / f"refresh-{today}.md").write_text(render(rep))
         (reports / "latest.md").write_text(render(rep))
         n = len(rep["review"])
-        notify("napier refresh", outcome + (f" · {n} for review" if n else ""))
+        late = refresh.missed_refreshes()
+        notify("napier refresh", (f"{late}: " if late else "") + outcome + (f" · {n} for review" if n else ""))
         log(outcome)
         if awake:
             awake.terminate()
@@ -221,8 +240,8 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
 
     try:
         # 0. Don't touch work in progress.
-        if git("status", "--porcelain"):
-            return finish("skipped: napier has uncommitted changes")
+        if dirty := uncommitted():
+            return finish(f"skipped: napier has uncommitted changes ({_named(dirty)})")
         if git("branch", "--show-current") != "main":
             return finish("skipped: napier is not on main")
         if push:                                   # --no-push touches no remote: no pull either
@@ -349,7 +368,7 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
             git("commit", "-q", "-m", f"Auto refresh {today}: {names}", cwd=lrepo)
             git("push", "-q", cwd=lrepo, check=False)
             rep["local_commit"] = git("rev-parse", "--short", "HEAD", cwd=lrepo)
-        if not git("status", "--porcelain"):
+        if not uncommitted():
             return finish(f"updated the private overlay only ({names})")
         failed = overlay_tests(lrepo)
         if failed:
@@ -359,7 +378,7 @@ def run(merge: bool = False, push: bool = True, log=print) -> dict:
         pub_names = ", ".join(e["id"] for e in pub["updated"]) or "facts"
         branch = f"auto-refresh-{today}"
         git("checkout", "-q", "-B", branch)        # -B: a second run the same day reuses the name
-        git("add", *[d for d in ("sources.yaml", "facts", "specs") if (paths.REPO_ROOT / d).exists()])
+        git("add", *[d for d in PUBLIC if (paths.REPO_ROOT / d).exists()])
         git("commit", "-q", "-m", f"Auto refresh {today}: {pub_names}\n\n{render(pub, short=True)}")
         git("push", "-q", "-u", "origin", branch)
         body = render(pub)

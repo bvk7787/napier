@@ -20,6 +20,12 @@ the CLI or the data formats).
   asks for Testing, Risk and How to revert, and a Claude Code hook runs `ruff check --fix` on each
   Python file Claude edits.
 
+### Changed
+
+- `napier refresh` names the files that made it skip, and no longer skips over untracked files it
+  wouldn't commit. After two skips or failures in a row, its notification, `napier status` and the
+  MCP `status` tool say how long it's been.
+
 ## [0.1.3] - 2026-10-14
 
 ### Added

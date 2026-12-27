@@ -42,6 +42,71 @@ def test_overlay_tests_gate_public_pushes(tmp_path):
     assert "private word found" in auto.overlay_tests(tmp_path)
 
 
+@pytest.fixture
+def clone(tmp_path, monkeypatch):
+    """A git checkout on main with one source list, no overlay, and a pass that finds nothing new."""
+    import subprocess
+    repo = tmp_path / "repo"
+    (repo / "facts").mkdir(parents=True)
+    (repo / "sources.yaml").write_text("[]\n")
+    for cmd in (["init", "-q", "-b", "main"], ["add", "."],
+                ["-c", "user.email=a@b.c", "-c", "user.name=t", "commit", "-q", "-m", "init"]):
+        subprocess.run(["git", *cmd], cwd=repo, check=True)
+    monkeypatch.setattr(auto.paths, "REPO_ROOT", repo)
+    monkeypatch.setenv("NAPIER_LOCAL", "none")
+    monkeypatch.setenv("NAPIER_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(auto, "keep_awake", lambda: None)
+    monkeypatch.setattr(auto, "load_sources", lambda: [])
+    monkeypatch.setattr(auto.refresh, "check", lambda *a, **k: [])
+    return repo
+
+
+def go(monkeypatch):
+    said = []
+    monkeypatch.setattr(auto, "notify", lambda title, msg: said.append(msg))
+    return auto.run(push=False, log=lambda *_: None)["outcome"], said[-1]
+
+
+def test_a_changed_file_skips_the_refresh_and_is_named(clone, monkeypatch):
+    (clone / "sources.yaml").write_text("[]\n# mine\n")
+    assert go(monkeypatch)[0] == "skipped: napier has uncommitted changes (sources.yaml)"
+
+
+def test_only_untracked_files_it_would_commit_skip_the_refresh(clone, monkeypatch):
+    (clone / "a stray file.txt").write_text("x")
+    assert go(monkeypatch)[0].startswith("no changes upstream")
+    (clone / "facts" / "draft.yaml").write_text("[]\n")
+    assert go(monkeypatch)[0] == "skipped: napier has uncommitted changes (facts/draft.yaml)"
+
+
+def test_refreshes_that_keep_skipping_say_since_when(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setenv("NAPIER_HOME", str(tmp_path))
+    late = auto.refresh.missed_refreshes
+    assert late() == ""                                 # never ran here
+    (tmp_path / "reports").mkdir()
+
+    def ran(day, outcome):
+        (tmp_path / "reports" / f"refresh-{day}.json").write_text(json.dumps(dict(date=day, outcome=outcome)))
+    ran("2026-01-04", "no changes upstream (3 sources checked, rack unchanged)")
+    ran("2026-01-11", "skipped: napier is not on main")
+    assert late() == ""                                 # one can be work in progress
+    ran("2026-01-18", "failed: RuntimeError: x")
+    assert late() == "no refresh has worked since 2026-01-04 (2 in a row skipped or failed)"
+    (tmp_path / "reports" / "refresh-2026-01-19.json").write_text("{")
+    assert "2 in a row" in late()
+    ran("2026-01-25", "updated 1 sources, PR open (left for review)")
+    assert late() == ""
+
+
+def test_the_notification_says_a_refresh_keeps_skipping(clone, monkeypatch, tmp_path):
+    (tmp_path / "home" / "reports").mkdir(parents=True)
+    (tmp_path / "home" / "reports" / "refresh-2026-01-04.json").write_text(
+        '{"date": "2026-01-04", "outcome": "skipped: x"}')
+    (clone / "sources.yaml").write_text("# mine\n")
+    assert go(monkeypatch)[1].startswith("no refresh has worked (2 in a row skipped or failed): skipped: ")
+
+
 def test_a_failing_refresh_still_reports_and_stays_on_main(tmp_path, monkeypatch):
     import subprocess
     repo = tmp_path / "repo"

@@ -80,13 +80,18 @@ def _known_device(device_id: str) -> str:
 @tool
 def status() -> dict:
     """Devices and sources in the store: id, device, kind, version, and whether each is ready
-    (file downloaded, text extracted for grep/read, indexed for search)."""
+    (file downloaded, text extracted for grep/read, indexed for search). `refresh` appears when the
+    scheduled update pass has stopped working, so sources may be out of date: tell the user."""
+    from napier.refresh import missed_refreshes
     from napier.store import load_state
     state = load_state()
-    return {"sources": [dict(id=s.id, device=s.device, kind=s.kind, title=s.title, version=s.version,
-                             file=check_source(s) or "ok", text=bool(tx.has_text(s.id)),
-                             indexed=bool(state.get(s.id, {}).get("chunks")))
-                        for s in load_sources()]}
+    late = missed_refreshes()
+    out: dict = {"refresh": late} if late else {}
+    out["sources"] = [dict(id=s.id, device=s.device, kind=s.kind, title=s.title, version=s.version,
+                           file=check_source(s) or "ok", text=bool(tx.has_text(s.id)),
+                           indexed=bool(state.get(s.id, {}).get("chunks")))
+                      for s in load_sources()]
+    return out
 
 
 @tool

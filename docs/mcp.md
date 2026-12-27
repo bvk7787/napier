@@ -87,7 +87,7 @@ you moved napier's data, add `NAPIER_HOME` to the entry's environment, for examp
 
 | Tool | What it does |
 |---|---|
-| `status` | Every source with whether it's downloaded, extracted (for grep and read) and indexed (for search) |
+| `status` | Every source with whether it's downloaded, extracted (for grep and read) and indexed (for search). `refresh` appears when `napier refresh` has skipped or failed twice or more in a row |
 | `grep(text, device_id?, source?, regex?, case_sensitive?, context?, max_hits?)` | Exact text search. Returns `hits` and `not_extracted`, the sources it couldn't search yet |
 | `read(ref, page? \| section? \| toc? \| pdf_page?, nth?, max_chars?)` | A printed page, a whole section, or the headings. `ref` is a source id, or a device id for its manual |
 | `search(query, device_id?, kind?, top?)` | Meaning-based search (needs the `index` extra). Returns `hits` and `not_indexed` |
