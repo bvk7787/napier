@@ -37,9 +37,9 @@
   kind: changelog
   format: text
   title: M8 firmware changelog
-  version: Version 6.6.3 E
+  version: Version 6.6.5 (2026-12-13)
   url: https://raw.githubusercontent.com/Dirtywave/M8Firmware/main/changelog.txt
-  fetched: '2026-11-07'
+  fetched: '2026-12-26'
   heading: ^\d{4}-\d{2}-\d{2} - Version
 
 - id: m8_tracker_tips
@@ -47,9 +47,9 @@
   kind: community
   format: gdoc
   title: Open M8 Tips Tricks and Findings (Dirtywave Discord)
-  version: latest (changed upstream 2026-10-04)
+  version: latest (changed upstream 2026-12-26)
   url: https://docs.google.com/document/d/1IpUeR2s9TpkwH9w2lfqfLLkUxLvXcQWipDR046DzOYk/edit
-  fetched: '2026-10-04'
+  fetched: '2026-12-26'
   stop_at:
     regex: ^# Open M8 Tips Tricks and Findings
     nth: 2
@@ -99,9 +99,9 @@
   kind: changelog
   format: github_releases
   title: OXI ONE MKII firmware release notes
-  version: latest
+  version: 2.3.0 (2026-11-02)
   url: https://github.com/OXI-Instruments/OXI-One-MkII-Releases/releases
-  fetched: '2026-11-07'
+  fetched: '2026-12-26'
 
 - id: ssf_ultra_kick_manual
   device: ssf_ultra_kick
@@ -194,9 +194,9 @@
   kind: changelog
   format: html
   title: Hermod+ firmware release notes
-  version: Hermod+OS 3.0 (2026.05.27)
+  version: Hermod+OS 3.0 (2026.05.27) (changed upstream 2026-12-26)
   url: https://squarp.net/hermodplus/firmware/
-  fetched: '2026-10-11'
+  fetched: '2026-12-26'
   heading: '^Hermod\+OS \d+\.\d+ '
 
 - id: knobula_monumatic_manual
@@ -227,10 +227,10 @@
   kind: manual
   format: pdf
   title: Make Noise MultiWAVE manual
-  version: covers firmware 4.3.5
+  version: firmware 4.3.5
   url: https://www.makenoise-manuals.com/multiwave/multiwave-manual.pdf
-  fetched: '2026-09-29'
-  sha256: 51a3720dac0e9d3a3bb7839aaba1a6c43cc4c3f37fe6c915e38014ebb3938efc
+  fetched: '2026-12-26'
+  sha256: 258ec923fe4dab5cf195c2c990624ff551962fd7563da0c581bf67d41e94b430
   page_offset: 0
 
 - id: make_noise_midi_inlet_manual
@@ -324,10 +324,10 @@
   kind: manual
   format: pdf
   title: Make Noise QXG manual
-  version: undated
+  version: undated (changed upstream 2026-12-26)
   url: https://www.makenoise-manuals.com/qxg/qxg-manual.pdf
-  fetched: '2026-09-30'
-  sha256: 7c77cc91ef486f7d29228960de2510298a336073b779e1586a98eb41e8c5de07
+  fetched: '2026-12-26'
+  sha256: e9146f2a6ac82ccdb90fed2b77f51f38ee64667115d8228ccbd783b8cab85e6f
   page_offset: 0
 
 - id: soundforce_samples_ii_manual
@@ -357,9 +357,9 @@
   kind: manual
   format: html
   title: WMD Metron user manual
-  version: firmware 1.77+
+  version: firmware 1.77+ (changed upstream 2026-12-26)
   url: https://docs.wmdevices.com/metron
-  fetched: '2026-10-04'
+  fetched: '2026-12-26'
 
 - id: wmd_voltera_manual
   device: wmd_voltera
@@ -375,10 +375,10 @@
   kind: manual
   format: pdf
   title: ALM034 Pamela's PRO Workout manual
-  version: v0.4, firmware 131 (2026-10-01)
+  version: firmware 132 (2026.10.30)
   url: https://assets.busycircuits.com/docs/alm034-manual.pdf
-  fetched: '2026-10-04'
-  sha256: cd77e6c31d32ca3038ebac49e5ad05faac9f51b75dafa29b7e392b5160636339
+  fetched: '2026-12-26'
+  sha256: 59ddadd79bab49c517a0d3eb2864a0deac96ff705a1e20ee7afef2771d7f080f
   page_offset: 0
 
 - id: acid_rain_maestro_manual
@@ -577,9 +577,9 @@
   kind: manual
   format: html
   title: Noise Engineering Xer Mixa manual (with Expando Expandi)
-  version: undated
+  version: undated (changed upstream 2026-12-26)
   url: https://noiseengineering.us/manuals/xm/
-  fetched: '2026-10-04'
+  fetched: '2026-12-26'
 
 - id: boredbrain_optx_v2_guide
   device: boredbrain_optx_v2
@@ -989,9 +989,9 @@
   kind: changelog
   format: html
   title: Metron Product Updates (firmware news)
-  version: 1.76 (2026-06-18)
+  version: 1.78 (2026-12-08)
   url: https://wmdevices.com/products/metron
-  fetched: '2026-10-04'
+  fetched: '2026-12-26'
   start_at:
     regex: ^## Product Updates$
   stop_at:
@@ -1068,9 +1068,9 @@
   kind: changelog
   format: text
   title: Pam's Pro Workout Release Notes
-  version: '131'
+  version: firmware 133
   url: https://assets.busycircuits.com/firmware/alm034/release-notes.txt
-  fetched: '2026-11-07'
+  fetched: '2026-12-26'
   heading: ^\*\* alm034-ppw-\d+\.fw\s*$
 
 - id: strymon_magneto_firmware_notes
@@ -1298,9 +1298,9 @@
   kind: manual
   format: html
   title: 'Squarp Core manual: Output Engines'
-  version: CoreOS 1.0 (2026-10-05)
+  version: CoreOS 1.0 (2026-10-05) (changed upstream 2026-12-26)
   url: https://squarp.net/core/manual/output/
-  fetched: '2026-10-06'
+  fetched: '2026-12-26'
 
 - id: squarp_core_manual_preset
   device: squarp_core
@@ -1393,11 +1393,11 @@
   kind: manual
   format: html
   title: ALM034-EX1 (PPEXP1) product page
-  version: checked 2026-10-06
+  version: checked 2026-10-06 (changed upstream 2026-12-26)
   url: https://busycircuits.com/pages/alm034-ex1
-  fetched: '2026-10-06'
+  fetched: '2026-12-26'
   stop_at:
-    regex: '^#+ Pairs Well With'
+    regex: ^#+ Pairs Well With
     nth: 1
 
 - id: lpzw_tram8_manual
@@ -1427,10 +1427,10 @@
   kind: manual
   format: pdf
   title: Intellijel Sealegs manual
-  version: v1.3 (2025.11.26)
-  url: https://intellijel.com/downloads/manuals/sealegs_manual_v1.3_2025.11.26.pdf
-  fetched: '2026-10-06'
-  sha256: 61d297a972d4eb06291fc58f45b51aa2a8d84826b109db411b2f624dbb32f666
+  version: v1.3 (2026.11.25)
+  url: https://intellijel.com/downloads/manuals/sealegs_manual_v1.3_2026.11.25.pdf
+  fetched: '2026-12-26'
+  sha256: cc4869a0a549ec40c002223360d57bcd747b9cf775e2e944f5fbc79a91805cde
   page_offset: 0
 
 - id: intellijel_swells_manual

@@ -25,7 +25,7 @@
     ignores it.
   status: manual
   source: ne_xer_mixa_manual
-  q: How do I use Expando Expandi CV as a VCA on a Xer Mixa channel while keeping the fader as a level control?
+  q: What does Scale action do for incoming CV on Expando Expandi?
   anchors:
   - Scale attenuates the CV value with the current value of the parameter setting the maximum
 - id: xm-clk-mute-sync
@@ -64,7 +64,7 @@
   source: ne_xer_mixa_manual
   q: I connected an Expando Expandi but Xer Mixa doesn't see it, what do I do?
   anchors:
-  - Xer Mixa needs to scan for new expanders
+  - Xer Mixa needs to scan its expanders
 - id: xm-double-tap-solo
   claim: Double tapping a channel select button solos that channel, and tapping any channel button unsolos it.
   status: manual

@@ -59,7 +59,7 @@
   status: manual
   source: intellijel_steppy_1u_manual
   pages:
-  - 32
+  - 33
   q: how many ratchets can a Steppy step have
   anchors:
   - Ratchets range from 1 (no ratcheting, at the far left); to 2, 4, 6, 8, 12, and random
