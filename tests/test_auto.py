@@ -25,6 +25,26 @@ def test_set_fact_fields_touches_one_block(home):
     assert rows["x-one"]["q"] == "new q" and rows["x-two"]["q"] == "other"
 
 
+@pytest.mark.parametrize("label, head, want", [
+    ("1.3.1 (2026-11-02)", "## 1.3.1 (2026-11-02) Improvements", "1.3.1 (2026-11-02)"),
+    ("firmware 132 (2026.10.30)", "Version 0.41 / Firmware 132\nOctober 30, 2026", "firmware 132 (2026.10.30)"),
+    ("v1.3.0 (2026.12.07)", "v1.3.0 · 12/7/26 Presets", "v1.3.0 (2026.12.07)"),
+    ("firmware 4.3.5 (2026.11.02)", "APPENDIX D: FIRMWARE VERSION 4.3.5", "firmware 4.3.5"),     # an invented date
+    ("firmware V1.01 (2026.01)", "Box firmware V1.01 " + "x " * 200 + "Other box V1.3 JAN 2026", "firmware V1.01"),
+    ("firmware 2.0", "FIRMWARE VERSION 4.3.5", None),
+    ("1.7", "firmware 1.75", None),
+    ("Rev C (2026-01-10)", "Rev C, 10 Jan 2026", "Rev C (2026-01-10)"),
+])
+def test_a_version_label_holds_only_what_the_document_prints(label, head, want):
+    assert auto.printed_label(label, head) == want
+
+
+def test_version_numbers_leave_the_date_out():
+    assert auto.version_numbers("1.76 (2026-06-18)") == (1, 76) > auto.version_numbers("1.75 (2026-04-01)")
+    assert auto.version_numbers("latest (changed upstream 2026-12-26)") == ()
+    assert auto.version_numbers("web, fetched 2026-11-14") == ()
+
+
 def test_render_lists_review_items():
     rep = dict(date="2026-10-04", model="m", outcome="updated 1 sources, PR open", pages_fixed=[],
                updated=[dict(id="a_manual", old_version="v1", new_version="v2")], reworded=[],

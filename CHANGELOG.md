@@ -29,6 +29,9 @@ the CLI or the data formats).
 
 ### Fixed
 
+- `napier refresh` keeps a version label from the local model only when the document prints it, drops a
+  date it doesn't, and lists a version that went backwards for review. The model had copied a date
+  from its own instructions.
 - `napier refresh`'s Mac notification never appeared when the report had items to review.
 
 ## [0.1.3] - 2026-10-14
