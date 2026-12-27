@@ -227,7 +227,7 @@
   kind: manual
   format: pdf
   title: Make Noise MultiWAVE manual
-  version: firmware 4.3.5 (2026.11.02)
+  version: firmware 4.3.5
   url: https://www.makenoise-manuals.com/multiwave/multiwave-manual.pdf
   fetched: '2026-12-26'
   sha256: 258ec923fe4dab5cf195c2c990624ff551962fd7563da0c581bf67d41e94b430
@@ -989,7 +989,7 @@
   kind: changelog
   format: html
   title: Metron Product Updates (firmware news)
-  version: 1.75 (2026-04-01)
+  version: 1.78 (2026-12-08)
   url: https://wmdevices.com/products/metron
   fetched: '2026-12-26'
   start_at:
@@ -1427,10 +1427,10 @@
   kind: manual
   format: pdf
   title: Intellijel Sealegs manual
-  version: v1.3 (2025.11.26)
-  url: https://intellijel.com/downloads/manuals/sealegs_manual_v1.3_2025.11.26.pdf
-  fetched: '2026-10-06'
-  sha256: 61d297a972d4eb06291fc58f45b51aa2a8d84826b109db411b2f624dbb32f666
+  version: v1.3 (2026.11.25)
+  url: https://intellijel.com/downloads/manuals/sealegs_manual_v1.3_2026.11.25.pdf
+  fetched: '2026-12-26'
+  sha256: cc4869a0a549ec40c002223360d57bcd747b9cf775e2e944f5fbc79a91805cde
   page_offset: 0
 
 - id: intellijel_swells_manual

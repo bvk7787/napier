@@ -64,7 +64,7 @@
   source: ne_xer_mixa_manual
   q: I connected an Expando Expandi but Xer Mixa doesn't see it, what do I do?
   anchors:
-  - Xer Mixa needs to scan for new expanders
+  - Xer Mixa needs to scan its expanders
 - id: xm-double-tap-solo
   claim: Double tapping a channel select button solos that channel, and tapping any channel button unsolos it.
   status: manual
